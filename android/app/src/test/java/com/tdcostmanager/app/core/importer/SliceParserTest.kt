@@ -20,6 +20,10 @@ class SliceParserTest {
         assertEquals(2710L, SliceParser.parseDuration("45m 10s"))
         assertEquals(3723L, SliceParser.parseDuration("01:02:03"))
         assertEquals(3725L, SliceParser.parseDuration("3725"))
+        assertEquals(3725L, SliceParser.parseDuration("3725.8"))
+        assertEquals(172800L, SliceParser.parseDuration("2d"))
+        assertEquals(300L, SliceParser.parseDuration("5m"))
+        assertNull(SliceParser.parseDuration("NaN"))
         assertNull(SliceParser.parseDuration("pronto"))
     }
 
