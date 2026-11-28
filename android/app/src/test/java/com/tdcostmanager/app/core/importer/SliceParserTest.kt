@@ -129,4 +129,77 @@ class SliceParserTest {
         assertEquals(10800L, info.printSeconds)
         assertEquals(BigDecimal("42.0"), info.filaments.single().grams)
     }
+
+    @Test
+    fun `sin gramos usa los milimetros de cada extrusor convertidos a metros`() {
+        val gcode = """
+            ; filament used [mm] = 1500, 0
+            ; filament_type = PETG;PLA
+            ; estimated printing time (normal mode) = 20m
+        """.trimIndent()
+        val info = SliceParser.parseGcode(gcode)
+        assertEquals(1200L, info.printSeconds)
+        val filament = info.filaments.single()
+        assertEquals(BigDecimal("1.500"), filament.meters)
+        assertNull(filament.grams)
+        assertEquals("PETG", filament.type)
+    }
+
+    @Test
+    fun `descarta los extrusores sin uso sin desordenar tipos ni colores`() {
+        val gcode = """
+            ; filament used [g] = 0.00, 5.5
+            ; filament_type = PLA;TPU
+            ; filament_colour = #FF0000;#0000FF
+        """.trimIndent()
+        val filament = SliceParser.parseGcode(gcode).filaments.single()
+        assertEquals(BigDecimal("5.5"), filament.grams)
+        assertEquals("TPU", filament.type)
+        assertEquals("#0000FF", filament.colorHex)
+    }
+
+    @Test(expected = NotSlicedException::class)
+    fun `un G-code sin datos de laminado se rechaza`() {
+        SliceParser.parse(ByteArrayInputStream("G28\nG1 X10 Y10\nM84\n".toByteArray()))
+    }
+
+    @Test
+    fun `slice_info sin filamentos usa el peso de la placa`() {
+        val xml = """
+            <config>
+              <plate>
+                <metadata key="prediction" value="900"/>
+                <metadata key="weight" value="4.75"/>
+              </plate>
+            </config>
+        """.trimIndent()
+        val info = SliceParser.parseSliceInfo(xml)
+        assertEquals(900L, info.printSeconds)
+        assertEquals(BigDecimal("4.75"), info.filaments.single().grams)
+        assertEquals(1, info.plates)
+    }
+
+    @Test
+    fun `3MF sin slice_info suma los G-code de cada placa`() {
+        fun plate(grams: String, time: String) = """
+            ; filament used [g] = $grams
+            ; estimated printing time (normal mode) = $time
+            ; filament_type = PLA
+            ; filament_colour = #ffffff
+        """.trimIndent()
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { z ->
+                z.putNextEntry(ZipEntry("3D/3dmodel.model")); z.write("<model/>".toByteArray()); z.closeEntry()
+                z.putNextEntry(ZipEntry("Metadata/plate_1.gcode")); z.write(plate("12.5", "30m").toByteArray()); z.closeEntry()
+                z.putNextEntry(ZipEntry("Metadata/plate_2.gcode")); z.write(plate("7.5", "15m").toByteArray()); z.closeEntry()
+            }
+        }.toByteArray()
+
+        val info = SliceParser.parse(ByteArrayInputStream(zip))
+        assertEquals(2700L, info.printSeconds)
+        assertEquals(2, info.plates)
+        val filament = info.filaments.single()
+        assertEquals(BigDecimal("20.0"), filament.grams)
+        assertEquals("PLA", filament.type)
+    }
 }
