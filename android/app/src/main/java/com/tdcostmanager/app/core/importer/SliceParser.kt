@@ -134,7 +134,8 @@ object SliceParser {
     fun parseDuration(raw: String): Long? {
         val s = raw.trim().lowercase()
         s.toLongOrNull()?.let { return it }
-        s.toDoubleOrNull()?.let { return it.toLong() }
+        // toDoubleOrNull() acepta los sufijos de Java («2d» = 2.0, «5f»), así que solo se usa con decimales puros.
+        if (Regex("""^\d+\.\d+$""").matches(s)) return s.toDouble().toLong()
         Regex("""^(\d+):(\d{1,2}):(\d{1,2})$""").find(s)?.let { m ->
             val (h, mi, se) = m.destructured
             return h.toLong() * 3600 + mi.toLong() * 60 + se.toLong()
